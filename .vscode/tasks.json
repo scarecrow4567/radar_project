@@ -1,0 +1,45 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "C: 编译 radar_c_demo",
+            "type": "shell",
+            "command": "set \"PATH=C:\\Qt\\Tools\\mingw1510_64\\bin;C:\\Windows\\System32;%PATH%\" && \"C:\\Qt\\Tools\\mingw1510_64\\bin\\gcc.exe\" -Wall -g -static radar_c_demo.c -o radar_c_demo.exe",
+            "options": {
+                "cwd": "${workspaceFolder}",
+                "shell": {
+                    "executable": "C:\\Windows\\System32\\cmd.exe",
+                    "args": ["/d", "/c"]
+                }
+            },
+            "group": "build",
+            "problemMatcher": ["$gcc"],
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            }
+        },
+        {
+            "label": "C: 编译并运行 radar_c_demo",
+            "type": "shell",
+            "command": "set \"PATH=C:\\Qt\\Tools\\mingw1510_64\\bin;C:\\Windows\\System32;%PATH%\" && chcp 65001 >nul && \"C:\\Qt\\Tools\\mingw1510_64\\bin\\gcc.exe\" -Wall -g -static radar_c_demo.c -o radar_c_demo.exe && radar_c_demo.exe",
+            "options": {
+                "cwd": "${workspaceFolder}",
+                "shell": {
+                    "executable": "C:\\Windows\\System32\\cmd.exe",
+                    "args": ["/d", "/c"]
+                }
+            },
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": ["$gcc"],
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared",
+                "clear": true
+            }
+        }
+    ]
+}
