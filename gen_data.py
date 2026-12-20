@@ -1,16 +1,3 @@
-# -*- coding: utf-8 -*-
-"""
-gen_data.py —— 仿真车载毫米波雷达点云数据生成。
-
-生成 100 帧 × 50 点共 5000 个点，数值服从正态分布并截断在车载雷达标称量程内；
-仅在第 50 帧注入 10 个异常点（5 个速度突跳 80 km/h + 5 个距离超限 150 m），
-输出 data/radar_data.csv。
-
-用法：
-  python gen_data.py            生成基线仿真数据
-  python gen_data.py vehicle    生成车辆刚体仿真场景 data/radar_data_vehicle.csv
-"""
-
 import os
 import sys
 import numpy as np
@@ -29,7 +16,6 @@ CSV_PATH = os.path.join("data", "radar_data.csv")
 
 
 def gen_normal_points(rng, n):
-    """生成 n 个正常雷达点，分布截断在标称量程内。"""
     points = {
         "range": np.clip(rng.normal(60.0, 18.0, n), 8.0, 110.0),
         "doppler": np.clip(rng.normal(0.0, 10.0, n), -28.0, 28.0),
@@ -40,7 +26,6 @@ def gen_normal_points(rng, n):
 
 
 def main():
-    """逐帧生成数据，在第 50 帧注入异常后导出 CSV。"""
     rng = np.random.default_rng(RANDOM_SEED)
     rows = []
 
@@ -79,7 +64,6 @@ def main():
 
 
 def main_vehicle():
-    """生成车辆刚体仿真场景：100 帧 × 8 点，速度 36±0.4 km/h，不注入异常。"""
     rng = np.random.default_rng(2026)
     rows = []
     for frame_id in range(1, 101):

@@ -1,20 +1,3 @@
-# -*- coding: utf-8 -*-
-"""
-check_project.py —— 一键自检，确认改动后核心逻辑仍正确。
-
-检查项：
- 1 仿真基线：总异常=10、漏检0、额外0；
- 2 向量化阈值检测与逐行版结果一致（仿真/真实数据）；
- 3 TI TLV 协议解析自检；
- 4 DBSCAN 合成单元测试；
- 5 杂波滤除计数自洽（真实数据，未下载则跳过）；
- 6 聚类计数自洽；
- 7 微多普勒合成人/车分类自检；
- 8 性能实测（仅参考信息）。
-
-用法：python check_project.py   （退出码 0=全过，1=有失败）
-"""
-
 import os
 import sys
 import glob
@@ -31,7 +14,6 @@ RESULTS = []
 
 
 def check(name, ok, detail=""):
-    """记录并打印单项检查结果。"""
     RESULTS.append(bool(ok))
     print("[{}] {}{}".format("PASS" if ok else "FAIL", name,
                              ("  " + detail) if detail else ""))

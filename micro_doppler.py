@@ -1,24 +1,3 @@
-# -*- coding: utf-8 -*-
-"""
-micro_doppler.py —— 微多普勒特征提取与目标分类（人/车）。
-
-对每个时间窗簇提取 5 个特征：
-  v_mean       簇平均速度 km/h
-  v_std        簇内速度标准差 km/h
-  spread_ratio = v_std / (|v_mean| + 0.5)
-  limb_frac    |v - 中位数| > 1.5km/h 的点占比
-  gait_score   逐帧平均速度序列在 0.8~2.5Hz 的自相关峰值（0~1）
-规则分类：|v_mean| < 0.5 为静态其他；刚体高速为车；速度带较宽或具步频特征为人；其余为未知。
-另输出时间×速度时频图与特征 CSV。
-
-用法：
-  python micro_doppler.py                默认 radiocd human 场景
-  python micro_doppler.py radiocd_wall   wall 场景
-  python micro_doppler.py sim_vehicle    车辆刚体仿真（先 python gen_data.py vehicle）
-  python micro_doppler.py --selftest     合成人/车分类自检
-依赖：numpy、pandas、matplotlib
-"""
-
 import os
 import sys
 import numpy as np
@@ -28,7 +7,6 @@ import radar_source
 import process_data as P
 import cluster_analysis as C
 
-# 与 main.CONFIG["cluster"] 保持一致
 EPS = 1.0
 MIN_SAMPLES = 3
 WINDOW = 5
@@ -47,7 +25,6 @@ GAIT_GATE = 1.2
 
 
 def gait_score(series, fs):
-    """步频周期性得分：去均值序列的自相关，在 0.8~2.5Hz 对应 lag 内取峰值（0~1）。"""
     x = np.asarray(series, dtype=float)
     if len(x) < 8 or fs <= 0:
         return 0.0
@@ -64,7 +41,6 @@ def gait_score(series, fs):
 
 
 def cluster_features(df):
-    """对已聚类 df 逐簇提取 5 特征，返回特征表（含 cluster_id/点数/起止帧）。"""
     rows = []
     clustered = df[df["cluster_id"] >= 0]
     for cid, sub in clustered.groupby("cluster_id"):
@@ -76,7 +52,6 @@ def cluster_features(df):
         med = float(np.median(v))
         limb = float((np.abs(v - med) > LIMB_THRESH).mean())
         per_frame = sub.groupby("frame_id")["doppler"].mean()
-        # 步频需要长序列：以簇质心为门，跨全时段取 GAIT_GATE 半径内的点再逐帧平均
         cxy = C.xy_of(sub).mean(axis=0)
         allxy = C.xy_of(df)
         gate = np.sqrt(((allxy - cxy) ** 2).sum(axis=1)) <= GAIT_GATE
@@ -102,7 +77,6 @@ def cluster_features(df):
 
 
 def classify(row):
-    """规则分类：返回 (类别, 依据说明)，顺序：静态 -> 车 -> 人 -> 未知。"""
     speed = abs(row["v_mean"])
     if speed < 0.5:
         return "静态其他", "主体速度≈0"
@@ -116,7 +90,6 @@ def classify(row):
 
 
 def plot_spectrogram(df, imgs_dir="imgs", tag=""):
-    """时频图：时间×速度二维直方图（只画运动点）。"""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -141,7 +114,6 @@ def plot_spectrogram(df, imgs_dir="imgs", tag=""):
 
 
 def load_named(name):
-    """按名字取数据：radiocd/radiocd_wall/sim_vehicle/sim，返回 (df, tag, 是否带标签)。"""
     if name == "sim_vehicle":
         if not os.path.exists(VEHICLE_CSV):
             raise FileNotFoundError("先运行 python gen_data.py vehicle 生成车辆场景")
@@ -158,7 +130,6 @@ def load_named(name):
 
 
 def run(name="radiocd", verbose=True):
-    """全流程：读数据 -> 清洗 -> 滤杂波 -> 聚类 -> 特征 -> 分类 -> 时频图 + 特征 CSV。"""
     df, tag, has_label = load_named(name)
     subset = None if has_label else radar_source.CORE_COLUMNS
     df = P.clean_df(df, subset=subset, verbose=False)
@@ -188,7 +159,6 @@ def run(name="radiocd", verbose=True):
 
 
 def selftest():
-    """合成人/车数据验证分类器：人=躯干+1.8Hz摆臂，车=刚体36km/h。"""
     rng = np.random.default_rng(7)
     rows = []
     fs = 20.0

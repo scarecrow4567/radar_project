@@ -1,18 +1,3 @@
-# -*- coding: utf-8 -*-
-"""
-gui_app.py —— Qt 上位机界面（PySide6）。
-
-五个标签页：Range-Doppler 散点 / 单帧异常折线 / X-Y 俯视聚类 /
-微多普勒时频图 / 分类特征表。
-顶部：数据源下拉 + [运行分析] + [微多普勒分类] + 状态栏。
-复用 main.run_pipeline 与 micro_doppler.run。
-
-用法：
-  python gui_app.py             打开窗口（启动自动跑一遍真实数据 human）
-  python gui_app.py --selftest  无显示自检：跑通并抓窗口预览图 imgs/gui_preview.png
-依赖：PySide6（python -m pip install PySide6），其余与主程序相同
-"""
-
 import os
 import sys
 
@@ -29,10 +14,9 @@ from PySide6.QtGui import QPixmap, QFont, QFontDatabase
 import main as pipeline
 import micro_doppler as micro
 
-# 下拉 key -> (run_pipeline 源, 额外参数)
 SOURCE_MAP = {
     "radiocd": ("radiocd", {}),
-    "radiocd_wall": ("radiocd", {"real_csv": micro.WALL_CSV}),
+    "radiocd_wall": ("radiocd", {"real_csv": micro.WALL_CSV, "tag": "_wall"}),
     "sim_vehicle": ("sim", {"csv_path": micro.VEHICLE_CSV, "tag": "_vehicle"}),
     "sim": ("sim", {}),
 }
@@ -44,8 +28,6 @@ DISPLAY = {"radiocd": "真实数据 human（RadIOCD）",
 
 
 class ImageTab(QWidget):
-    """图片标签页：QLabel 承载 QPixmap，随窗口缩放等比例重缩放。"""
-
     def __init__(self, placeholder):
         super().__init__()
         self._pix = None
@@ -55,7 +37,6 @@ class ImageTab(QWidget):
         lay.addWidget(self.label)
 
     def set_image(self, path):
-        """载入图片路径；None/不存在时显示占位文字。"""
         if path and os.path.exists(path):
             self._pix = QPixmap(path)
             self._rescale()
@@ -64,20 +45,16 @@ class ImageTab(QWidget):
             self.label.setText("无图（该数据源不产出此图）")
 
     def _rescale(self):
-        """等比例平滑缩放到标签当前大小。"""
         if self._pix is not None:
             self.label.setPixmap(self._pix.scaled(
                 self.label.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
 
     def resizeEvent(self, event):
-        """窗口/标签页尺寸变化时重缩放。"""
         super().resizeEvent(event)
         self._rescale()
 
 
 class MainWindow(QMainWindow):
-    """主窗口：顶部控制条 + 五个标签页。"""
-
     def __init__(self):
         super().__init__()
         self.setWindowTitle("毫米波雷达点云异常分析上位机 v4")
@@ -123,11 +100,9 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(300, self.run_all)
 
     def _current(self):
-        """当前下拉 key。"""
         return self.combo.currentData()
 
     def run_all(self):
-        """运行分析 + 微多普勒：刷新四图、表格与状态栏。"""
         key = self._current()
         source, kwargs = SOURCE_MAP[key]
         QApplication.setOverrideCursor(Qt.WaitCursor)
@@ -151,7 +126,6 @@ class MainWindow(QMainWindow):
             QApplication.restoreOverrideCursor()
 
     def run_micro(self):
-        """仅微多普勒分类：刷新时频图与表格。"""
         key = self._current()
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
@@ -166,7 +140,6 @@ class MainWindow(QMainWindow):
             QApplication.restoreOverrideCursor()
 
     def _fill_table(self, feats):
-        """特征表填入 QTableWidget。"""
         cols = ["cluster_id", "point_count", "v_mean", "v_std",
                 "spread_ratio", "limb_frac", "gait_score", "类别", "依据"]
         self.table.setRowCount(len(feats))

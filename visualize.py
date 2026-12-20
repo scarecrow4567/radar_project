@@ -1,18 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-visualize.py —— 雷达点云异常检测可视化绘图。
-
-图表：
-1. Range-Doppler 距离-速度二维散点图；
-2. 单帧异常点数量折线图；
-3. X-Y 俯视聚类散点图（含聚类结果时）。
-
-直接运行：python visualize.py
-依赖：pandas、matplotlib
-"""
-
 import os
-import pandas as pd
 import matplotlib
 
 matplotlib.use("Agg")
@@ -34,7 +20,6 @@ IMGS_DIR = "imgs"
 
 
 def plot_range_doppler(df, imgs_dir=IMGS_DIR, tag=""):
-    """绘制 Range-Doppler 距离-速度二维散点图，正常点与异常点用不同颜色形状区分。"""
     normal = df[df["is_abnormal"] == 0]
     abnormal = df[df["is_abnormal"] == 1]
 
@@ -58,7 +43,6 @@ def plot_range_doppler(df, imgs_dir=IMGS_DIR, tag=""):
 
 
 def plot_frame_anomaly_count(df, imgs_dir=IMGS_DIR, tag=""):
-    """绘制单帧异常点数量折线图：X 轴帧号，Y 轴对应帧的异常点数量。"""
     counts = df.groupby("frame_id")["is_abnormal"].sum()
 
     fig, ax = plt.subplots(figsize=(12, 5), dpi=150)
@@ -81,7 +65,6 @@ def plot_frame_anomaly_count(df, imgs_dir=IMGS_DIR, tag=""):
 
 
 def plot_xy_clusters(df, imgs_dir=IMGS_DIR, tag="", eps=1.0, window=5):
-    """绘制 X-Y 俯视聚类散点图：取点数最多的时间窗，颜色区分 DBSCAN 簇，灰叉为空间孤立点。"""
     from cluster_analysis import frame_blocks
     blocks = frame_blocks(df, window)
     best = max(blocks, key=lambda b: int(df["frame_id"].isin(b).sum()))
@@ -119,7 +102,6 @@ def plot_xy_clusters(df, imgs_dir=IMGS_DIR, tag="", eps=1.0, window=5):
 
 
 def run_visualization(df=None, imgs_dir=IMGS_DIR, csv_path=CSV_PATH, verbose=True, tag=""):
-    """绘图入口：可传入已检测好的 df；未传入则自动读取数据并完成异常检测。"""
     if df is None:
         result = run_analysis(csv_path, verbose=False)
         df = result["df"]

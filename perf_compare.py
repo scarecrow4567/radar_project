@@ -1,33 +1,20 @@
-# -*- coding: utf-8 -*-
-"""
-perf_compare.py —— Python 版阈值检测性能计时（与 radar_c_demo.c 同逻辑对比）。
-
-5 个测试点（3 正常 2 异常）重复 1000 遍成 5000 点大数组；
-外层循环 1000 次，每次完整遍历 5000 点做阈值判断；
-用 time.perf_counter() 计时，打印总耗时与单次平均耗时（毫秒）。
-
-运行：python perf_compare.py
-"""
-
 import time
 
-# 与 C 版本保持一致
 RANGE_MIN, RANGE_MAX = 0.5, 120.0
 DOPPLER_MIN, DOPPLER_MAX = -40.0, 40.0
 
 LOOPS = 1000
 TEST_POINTS = [
-    (30.0, 20.0),     # 正常
-    (60.0, -15.0),    # 正常
-    (100.0, 5.0),     # 正常
-    (150.0, 10.0),    # 距离超限
-    (50.0, 80.0),     # 速度超限
+    (30.0, 20.0),
+    (60.0, -15.0),
+    (100.0, 5.0),
+    (150.0, 10.0),
+    (50.0, 80.0),
 ]
 BIG_POINTS = TEST_POINTS * 1000
 
 
 def check_point(p):
-    """阈值判断：0=正常，1=距离超限，2=速度超限，3=两者都超限。"""
     r, d = p
     bad_range = 1 if (r < RANGE_MIN or r > RANGE_MAX) else 0
     bad_doppler = 1 if (d < DOPPLER_MIN or d > DOPPLER_MAX) else 0
@@ -35,7 +22,6 @@ def check_point(p):
 
 
 def main():
-    """循环 1000 次检测并统计耗时与异常次数。"""
     total_hits = 0
     start = time.perf_counter()
     for _ in range(LOOPS):

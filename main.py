@@ -1,18 +1,3 @@
-# -*- coding: utf-8 -*-
-"""
-main.py —— 主程序：串联数据读取、清洗、统计与异常检测、可视化、Excel 报表全流程。
-
-用法：
-  python main.py                  默认仿真数据 sim
-  python main.py radiocd          公开真实数据集 RadIOCD（data/real/radiocd 下的 CSV）
-  python main.py ti_replay x.dat  回放 TI 雷达 UART 录制的 .dat/.bin 文件
-  python main.py ti_serial COM5   串口实时接 TI 雷达板（需硬件 + pyserial）
-
-输出（真实数据自动带 _源名 后缀，不覆盖仿真结果）：
-  imgs/range_doppler[_源名].png / imgs/frame_anomaly_count[_源名].png
-  output/radar_report[_源名].xlsx（数据概览 / 异常清单 / 按帧统计，真实源另含簇统计）
-"""
-
 import os
 import sys
 from datetime import datetime
@@ -24,7 +9,6 @@ from process_data import (
     filter_clutter,
     global_stats,
     frame_stats,
-    detect_threshold_anomalies,
     detect_threshold_anomalies_fast,
     detect_sigma_anomalies,
     merge_sigma_results,
@@ -39,7 +23,6 @@ CONFIG = {
     "imgs_dir": "imgs",
     "output_dir": "output",
     "excel_name": "radar_report.xlsx",
-    # auto：仿真源用 vehicle，真实源用 indoor；也可强制指定
     "scene": "auto",
     "scene_profiles": {
         "vehicle": {
@@ -55,14 +38,12 @@ CONFIG = {
             "snr":     (5.0, 45.0),
         },
     },
-    # 杂波滤除，仅真实源启用
     "clutter": {
         "enable_real": True,
         "min_range": 0.15,
         "remove_static": True,
         "static_eps": 0.01,
     },
-    # 时间窗空间聚类，仅真实源启用，结果不并入 is_abnormal
     "cluster": {
         "enable_real": True,
         "eps": 1.0,
@@ -84,7 +65,6 @@ CONFIG = {
 
 def build_overview_sheet(gstats, threshold_count, sigma_count, df, sigma_mode, meta,
                          scene_name="", clutter_info=None, cluster_info=None):
-    """构建「数据概览」工作表：全局统计 + 异常检测指标 + 数据来源。"""
     total_abnormal = int(df["is_abnormal"].sum())
     ratio = round(total_abnormal / len(df) * 100.0, 2)
     if meta["has_label"]:
@@ -121,7 +101,6 @@ def build_overview_sheet(gstats, threshold_count, sigma_count, df, sigma_mode, m
 
 
 def build_anomaly_sheet(df):
-    """构建「异常清单」工作表：所有异常点的完整信息与异常类型。"""
     cols = ["frame_id", "timestamp", "range", "doppler", "azimuth", "snr",
             "is_anomaly", "abnormal_type"]
     cols += [c for c in ("x_m", "y_m", "z_m") if c in df.columns]
@@ -137,7 +116,6 @@ def build_anomaly_sheet(df):
 
 
 def build_frame_sheet(fstats, df):
-    """构建「按帧统计」工作表：每帧点数、平均指标、异常点数量。"""
     bad_count = df.groupby("frame_id")["is_abnormal"].sum().rename("anomaly_count").reset_index()
     sheet = fstats.merge(bad_count, on="frame_id", how="left")
     sheet["anomaly_count"] = sheet["anomaly_count"].fillna(0).astype(int)
@@ -150,7 +128,6 @@ def build_frame_sheet(fstats, df):
 
 
 def build_cluster_sheet(cstats):
-    """构建「簇统计」工作表：每簇一行，仅在聚类启用时生成。"""
     return cstats.rename(columns={
         "cluster_id": "簇号", "frame_start": "起始帧", "frame_end": "结束帧",
         "point_count": "点数",
@@ -160,7 +137,6 @@ def build_cluster_sheet(cstats):
 
 
 def _auto_column_width(writer):
-    """按内容长度自动调整 Excel 列宽（中文按 2 个字符宽度计）。"""
     for ws in writer.sheets.values():
         for col_cells in ws.columns:
             max_len = 0
@@ -173,7 +149,6 @@ def _auto_column_width(writer):
 
 
 def export_excel(overview, anomaly_sheet, frame_sheet, excel_path, cluster_sheet=None):
-    """写出 Excel 报表；聚类启用时额外写入「簇统计」工作表。"""
     with pd.ExcelWriter(excel_path, engine="openpyxl") as writer:
         overview.to_excel(writer, sheet_name="数据概览", index=False)
         anomaly_sheet.to_excel(writer, sheet_name="异常清单", index=False)
@@ -186,10 +161,6 @@ def export_excel(overview, anomaly_sheet, frame_sheet, excel_path, cluster_sheet
 
 def run_pipeline(source="sim", real_csv=None, replay_path=None, port=None,
                  csv_path=None, tag=None):
-    """主流程入口，CLI 与 GUI 共用，返回结果字典。
-
-    tag 可强制指定输出文件名后缀（GUI 车辆场景用 "_vehicle"）。
-    """
     print("=" * 60)
     print("车载毫米波雷达点云数据异常分析与可视化系统 —— 一键运行")
     print("数据源：{}".format(source))
@@ -206,7 +177,6 @@ def run_pipeline(source="sim", real_csv=None, replay_path=None, port=None,
         max_frames=CONFIG["ti_frames"],
         timeout=CONFIG["ti_timeout"],
     )
-    # 仿真数据全列查空值；真实数据可能缺 snr 等字段，只查核心列
     subset = None if meta["has_label"] else radar_source.CORE_COLUMNS
     df = clean_df(df, subset=subset, verbose=True)
     clutter_info = None
@@ -295,7 +265,6 @@ def run_pipeline(source="sim", real_csv=None, replay_path=None, port=None,
 
 
 def main():
-    """CLI 入口：解析命令行参数 python main.py [源] [路径/串口号]。"""
     source = CONFIG["source"]
     real_csv = replay_path = port = None
     if len(sys.argv) > 1:

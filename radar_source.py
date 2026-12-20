@@ -1,21 +1,3 @@
-# -*- coding: utf-8 -*-
-"""
-radar_source.py —— 数据源层：统一仿真、公开数据集、TI 录制回放与串口实时采集。
-
-四种数据源，统一输出标准 7 列 DataFrame：
-  sim       ：仿真数据 data/radar_data.csv（带人工异常标签 is_anomaly）
-  radiocd   ：RadIOCD 公开数据集 CSV（TI IWR1443Boost 实测，Zenodo:10731407）
-  ti_replay ：回放 TI mmWave demo 的 UART 录制文件 .dat/.bin（TLV 二进制协议）
-  ti_serial ：串口实时接收 TI 雷达板数据（需硬件 + pyserial，协议同 ti_replay）
-
-标准 7 列：frame_id, timestamp, range, doppler, azimuth, snr, is_anomaly。
-真实数据无人工异常标签：is_anomaly 置 NaN，下游自动跳过漏检/额外对比；
-真实数据可能缺 snr：清洗时只查核心列（CORE_COLUMNS），阈值检测自动跳过缺失字段。
-真实数据额外附带 x_m/y_m/z_m 直角坐标列，供空间聚类使用。
-
-直接运行：python radar_source.py   （TLV 协议自检 + 预览当前可用数据源）
-"""
-
 import os
 import glob
 import math
@@ -30,16 +12,14 @@ CORE_COLUMNS = ["frame_id", "timestamp", "range", "doppler", "azimuth"]
 REAL_DIR = os.path.join("data", "real", "radiocd")
 TI_FRAME_PERIOD = 0.05
 
-# TI mmWave demo UART TLV 协议常量
 MAGIC = b"\x02\x01\x04\x03\x06\x05\x08\x07"
 HEADER_FMT = "<8sIIIIIIII"
 HEADER_SIZE = struct.calcsize(HEADER_FMT)
-TLV_POINTS = 1      # 检测点 (x, y, z, velocity)，各 float32
-TLV_SIDEINFO = 7    # 侧信息 (snr, noise)，各 uint16，单位 0.1dB
+TLV_POINTS = 1
+TLV_SIDEINFO = 7
 
 
 def load_sim(csv_path):
-    """读取仿真 CSV，带人工标签。"""
     df = pd.read_csv(csv_path)
     meta = {"source": "sim", "has_label": True,
             "description": "仿真数据（gen_data.py 生成，含人工异常标签）"}
@@ -47,15 +27,6 @@ def load_sim(csv_path):
 
 
 def load_radiocd(csv_path=None):
-    """读取 RadIOCD 真实 CSV 并映射到标准 7 列。
-
-    映射关系：
-      range   = sqrt(X^2+Y^2+Z^2)          直角坐标 -> 径向距离 m
-      azimuth = degrees(atan2(X, Y))       直角坐标 -> 方位角 °（Y 为雷达正前方）
-      doppler = Doppler * 3.6              m/s -> km/h
-      snr     = 10*log10(Intensity)        功率 -> dB
-      is_anomaly = NaN                     真实数据无异常标签（Presence 是类别标签，不混用）
-    """
     if csv_path is None:
         files = sorted(glob.glob(os.path.join(REAL_DIR, "*.csv")))
         if not files:
@@ -81,7 +52,6 @@ def load_radiocd(csv_path=None):
         raise ValueError(f"RadIOCD CSV 缺少帧号/速度列，实际列: {list(raw.columns)}")
     df = pd.DataFrame()
     df["frame_id"] = raw[col_frame].astype(int)
-    # 时间戳：优先找 Unix 秒列并归零，找不到则按帧号 × 帧周期兜底
     ts_col = None
     for col in raw.columns:
         if pd.api.types.is_numeric_dtype(raw[col]) and raw[col].min() > 1e9:
@@ -111,12 +81,6 @@ def load_radiocd(csv_path=None):
 
 
 def parse_ti_packets(buf):
-    """从字节流中解析完整的 TI TLV 数据包。
-
-    返回 (frames, consumed)：frames 为解析出的帧列表，consumed 为已消费字节数
-    （串口场景下剩余半包留在缓冲区等下次数据）。
-    每帧 dict：frame_num / points[(x,y,z,v)...] / side[(snr_raw,noise_raw)...]
-    """
     frames = []
     pos = 0
     while True:
@@ -153,7 +117,6 @@ def parse_ti_packets(buf):
 
 
 def _ti_frames_to_df(frames):
-    """把 TI 帧列表映射到标准 7 列（另附 x_m/y_m/z_m）。"""
     rows = []
     for fr in frames:
         ts = round(fr["frame_num"] * TI_FRAME_PERIOD, 3)
@@ -173,7 +136,6 @@ def _ti_frames_to_df(frames):
 
 
 def load_ti_replay(replay_path, max_frames=None):
-    """回放 TI 雷达 UART 录制文件（mmWave Demo Visualizer 保存的 .dat/.bin）。"""
     if not replay_path or not os.path.exists(replay_path):
         raise FileNotFoundError("ti_replay 需要指定存在的录制文件路径（.dat/.bin）")
     with open(replay_path, "rb") as f:
@@ -190,7 +152,6 @@ def load_ti_replay(replay_path, max_frames=None):
 
 
 def load_ti_serial(port, baud=921600, max_frames=200, timeout=15):
-    """串口实时接收 TI 雷达板数据（AWR1843/IWR1443 等 mmWave demo 固件）。"""
     try:
         import serial
     except ImportError:
@@ -218,7 +179,6 @@ def load_ti_serial(port, baud=921600, max_frames=200, timeout=15):
 
 
 def _build_packet(frame_num, points, snr_list):
-    """按 TI 协议构造一个测试包（仅用于协议自检）。"""
     payload_pts = b"".join(struct.pack("<4f", *p) for p in points)
     payload_side = b"".join(struct.pack("<2H", s, 200) for s in snr_list)
     tlvs = (struct.pack("<II", TLV_POINTS, len(payload_pts)) + payload_pts
@@ -230,7 +190,6 @@ def _build_packet(frame_num, points, snr_list):
 
 
 def selftest_ti_parser():
-    """构造已知数据的 TLV 包 -> 解析 -> 比对，验证协议解析器。"""
     pts = [(1.0, 2.0, 0.5, 3.0), (-0.5, 4.0, 0.0, -2.0)]
     snrs = [150, 220]
     buf = _build_packet(7, pts, snrs) + _build_packet(8, pts[:1], snrs[:1])
@@ -250,7 +209,6 @@ def selftest_ti_parser():
 
 def load_source(source="sim", csv_path=None, real_csv=None, replay_path=None,
                 port="COM3", baud=921600, max_frames=200, timeout=15):
-    """按名字选取数据源，返回 (标准7列 DataFrame, meta 信息字典)。"""
     if source == "sim":
         return load_sim(csv_path or os.path.join("data", "radar_data.csv"))
     if source == "radiocd":
