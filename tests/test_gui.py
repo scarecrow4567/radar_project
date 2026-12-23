@@ -201,3 +201,7 @@ def run():
 
     win.close()
     _pump(0.1)
+
+
+if __name__ == "__main__":
+    run()

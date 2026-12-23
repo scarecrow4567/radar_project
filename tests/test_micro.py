@@ -234,3 +234,7 @@ def run():
         skip("真实数据评估", "缺少 data/real/radiocd 下的 RadIOCD 文件")
 
     check("micro_doppler.selftest() 通过", M.selftest())
+
+
+if __name__ == "__main__":
+    run()

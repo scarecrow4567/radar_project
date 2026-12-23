@@ -175,3 +175,7 @@ def run():
         C.dbscan_labels_indexed(pts, 1.5, 4, "kdtree")
         msg += " vs KDTree {:.1f} ms".format((time.perf_counter() - t0) * 1000)
     info(msg)
+
+
+if __name__ == "__main__":
+    run()

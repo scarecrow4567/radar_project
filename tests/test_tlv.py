@@ -290,3 +290,7 @@ def run():
         shutil.rmtree(tmp, ignore_errors=True)
     except Exception:
         pass
+
+
+if __name__ == "__main__":
+    run()

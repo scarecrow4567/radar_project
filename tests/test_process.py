@@ -240,3 +240,7 @@ def run():
     t_fast = (time.perf_counter() - t0) / 3
     info("性能（{} 点×3 次平均）：逐行 {:.1f} ms vs 向量化 {:.1f} ms，提速 {:.1f} 倍".format(
         len(big), t_slow * 1000, t_fast * 1000, t_slow / max(t_fast, 1e-9)))
+
+
+if __name__ == "__main__":
+    run()

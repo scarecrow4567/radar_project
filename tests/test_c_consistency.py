@@ -110,3 +110,7 @@ def run():
         if py_ms > 0 and c_ms > 0:
             info("性能对照（{}×{} 点，-O0）：C {:.1f} ms vs Python {:.1f} ms，C 快 {:.0f} 倍".format(
                 int(d["LOOPS"]), int(d["BIG_N"]), c_ms, py_ms, py_ms / c_ms))
+
+
+if __name__ == "__main__":
+    run()
