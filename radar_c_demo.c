@@ -1,5 +1,38 @@
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200809L
+#endif
+
 #include <stdio.h>
+
+#if defined(_WIN32)
+#include <windows.h>
+
+static double now_ms(void)
+{
+    static LARGE_INTEGER freq;
+    LARGE_INTEGER counter;
+
+    if (freq.QuadPart == 0) {
+        QueryPerformanceFrequency(&freq);
+    }
+    QueryPerformanceCounter(&counter);
+    return (double)counter.QuadPart * 1000.0 / (double)freq.QuadPart;
+}
+
+static const char *TIMER_NAME = "QueryPerformanceCounter (Windows high-resolution wall clock)";
+#else
 #include <time.h>
+
+static double now_ms(void)
+{
+    struct timespec ts;
+
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec / 1.0e6;
+}
+
+static const char *TIMER_NAME = "clock_gettime(CLOCK_MONOTONIC) (POSIX monotonic wall clock)";
+#endif
 
 #define RANGE_MIN    0.5f
 #define RANGE_MAX    120.0f
@@ -43,7 +76,7 @@ int main(void)
     int code;
     long total_hits = 0;
     long expect_hits;
-    clock_t start, finish;
+    double start, finish;
     double total_ms, avg_ms;
 
     printf("==== 5 个测试点阈值检测 ====\n");
@@ -66,7 +99,7 @@ int main(void)
         big_points[i] = points[i % TEST_N];
     }
 
-    start = clock();
+    start = now_ms();
     for (loop = 0; loop < LOOPS; loop++) {
         for (i = 0; i < BIG_N; i++) {
             if (check_point(big_points[i]) != 0) {
@@ -74,17 +107,18 @@ int main(void)
             }
         }
     }
-    finish = clock();
+    finish = now_ms();
 
-    total_ms = (double)(finish - start) * 1000.0 / CLOCKS_PER_SEC;
+    total_ms = finish - start;
     avg_ms = total_ms / LOOPS;
     expect_hits = 2L * (BIG_N / TEST_N) * LOOPS;
 
     printf("\n==== 性能计时（循环 %d 次，单次遍历 %d 点） ====\n", LOOPS, BIG_N);
+    printf("计时方式      : %s\n", TIMER_NAME);
     printf("累计检出异常次数: %ld（理论值 %ld，二者应一致）\n", total_hits, expect_hits);
     printf("总耗时        : %.3f ms\n", total_ms);
     printf("单次平均耗时  : %.6f ms\n", avg_ms);
-    printf("对比方法: 运行 python perf_compare.py，查看 Python 同逻辑耗时\n");
+    printf("对比方法: 运行 python perf_compare.py（同一工作量、同一阈值、同一墙钟计时口径）\n");
 
     return 0;
 }

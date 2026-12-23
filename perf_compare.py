@@ -35,10 +35,11 @@ def main():
     expect_hits = 2 * 1000 * LOOPS
 
     print("==== Python 版性能计时（循环 {} 次，单次遍历 {} 点） ====".format(LOOPS, len(BIG_POINTS)))
+    print("计时方式      : time.perf_counter()（单调墙钟，纳秒分辨率）")
     print("累计检出异常次数: {}（理论值 {}，二者应一致）".format(total_hits, expect_hits))
     print("总耗时        : {:.3f} ms".format(total_ms))
     print("单次平均耗时  : {:.6f} ms".format(avg_ms))
-    print("对比方法: 与 radar_c_demo.c 运行输出的耗时对比，C 应远快于 Python")
+    print("对比方法: 与 radar_c_demo.c 运行输出的耗时对比（同一工作量、同一阈值、同一墙钟计时口径）")
 
 
 if __name__ == "__main__":
