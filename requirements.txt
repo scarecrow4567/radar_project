@@ -4,3 +4,7 @@ matplotlib
 openpyxl
 PySide6
 pyserial
+
+# 可选依赖（未安装时相关对照项显示 SKIP，不影响主流程）
+# scipy          -> cluster_analysis.kdtree_neighbors、dbscan_compare.py
+# scikit-learn   -> dbscan_compare.py 的 sklearn 对照、micro_doppler.py --eval 的逻辑回归
