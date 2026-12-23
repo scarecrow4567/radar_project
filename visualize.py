@@ -50,15 +50,17 @@ def _save(fig, imgs_dir, name):
 def _split_marks(df):
     is_ab = df["is_abnormal"] == 1
     if "abnormal_type" in df.columns:
-        stat = df["abnormal_type"].astype(str).str.contains("统计", na=False)
+        text = df["abnormal_type"].astype(str)
+        thr = text.str.contains("超限", na=False)
+        stat = text.str.contains("统计", na=False)
     else:
-        stat = df.index == -1
+        thr, stat = is_ab, df.index == -1
     noise = df["is_noise"] == 1 if "is_noise" in df.columns else df.index == -1
     return {
         "正常点": df[~is_ab & ~noise],
-        "阈值异常": df[is_ab & ~stat],
-        "统计异常(3σ)": df[is_ab & stat],
         "空间孤立点": df[~is_ab & noise],
+        "阈值异常（含3σ同时命中）": df[is_ab & thr],
+        "仅统计异常(3σ)": df[is_ab & stat & ~thr],
     }
 
 
@@ -74,8 +76,8 @@ def plot_range_doppler(df, imgs_dir=IMGS_DIR, tag=""):
     style = {
         "正常点": dict(c="tab:blue", marker="o", s=18, alpha=0.55),
         "空间孤立点": dict(c="gray", marker="+", s=70, linewidths=1.5),
-        "阈值异常": dict(c="red", marker="x", s=90, linewidths=2.0),
-        "统计异常(3σ)": dict(c="darkorange", marker="^", s=70, linewidths=1.0),
+        "阈值异常（含3σ同时命中）": dict(c="red", marker="x", s=90, linewidths=2.0),
+        "仅统计异常(3σ)": dict(c="darkorange", marker="^", s=70, linewidths=1.0),
     }
     for name, sub in parts.items():
         if len(sub):
