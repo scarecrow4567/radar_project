@@ -5,13 +5,12 @@ from datetime import datetime
 import pandas as pd
 
 from process_data import (
+    PipelineCancelled,
     clean_df,
     filter_clutter,
     global_stats,
     frame_stats,
-    detect_threshold_anomalies_fast,
-    detect_sigma_anomalies,
-    merge_sigma_results,
+    detect_all,
     print_anomaly_report,
     export_clean_csv,
 )
@@ -45,12 +44,7 @@ CONFIG = {
         "remove_static": True,
         "static_eps": 0.01,
     },
-    "cluster": {
-        "enable_real": True,
-        "eps": 1.0,
-        "min_samples": 3,
-        "window": 5,
-    },
+    "cluster": dict(cluster_analysis.DEFAULT_CLUSTER, enable_real=True, method="grid"),
     "sigma_mode": "global",
     "sigma_k": 3,
     "source": "sim",
@@ -63,11 +57,25 @@ CONFIG = {
     "ti_timeout": 15,
 }
 
+STEPS = 5
+
+
+def default_tag(source):
+    return "" if source == "sim" else "_{}".format(source)
+
+
+def _step(progress, cancel, index, text):
+    if cancel is not None and cancel():
+        raise PipelineCancelled("任务已取消")
+    if progress is not None:
+        progress(index, STEPS, text)
+    print("\n[{}/{}] {} ...".format(index, STEPS, text))
+
 
 def build_overview_sheet(gstats, threshold_count, sigma_count, df, sigma_mode, meta,
                          scene_name="", clutter_info=None, cluster_info=None):
     total_abnormal = int(df["is_abnormal"].sum())
-    ratio = round(total_abnormal / len(df) * 100.0, 2)
+    ratio = round(total_abnormal / len(df) * 100.0, 2) if len(df) else 0.0
     if meta["has_label"]:
         missed = int(((df["is_anomaly"] == 1) & (df["is_abnormal"] == 0)).sum())
         extra = int(((df["is_anomaly"] == 0) & (df["is_abnormal"] == 1)).sum())
@@ -160,14 +168,7 @@ def export_excel(overview, anomaly_sheet, frame_sheet, excel_path, cluster_sheet
     return excel_path
 
 
-def run_pipeline(source="sim", real_csv=None, replay_path=None, port=None,
-                 csv_path=None, tag=None):
-    print("=" * 60)
-    print("车载毫米波雷达点云数据异常分析与可视化系统 —— 一键运行")
-    print("数据源：{}".format(source))
-    print("=" * 60)
-
-    print("\n[1/5] 读取数据并清洗 ...")
+def load_clean(source="sim", real_csv=None, replay_path=None, port=None, csv_path=None):
     df, meta = radar_source.load_source(
         source,
         csv_path=csv_path or CONFIG["csv_path"],
@@ -188,14 +189,27 @@ def run_pipeline(source="sim", real_csv=None, replay_path=None, port=None,
             remove_static=CONFIG["clutter"]["remove_static"],
             static_eps=CONFIG["clutter"]["static_eps"],
         )
+    return df, meta, clutter_info
 
+
+def run_pipeline(source="sim", real_csv=None, replay_path=None, port=None,
+                 csv_path=None, tag=None, progress=None, cancel=None):
+    if tag is None:
+        tag = default_tag(source)
+    print("=" * 60)
+    print("车载毫米波雷达点云数据异常分析与可视化系统 —— 一键运行")
+    print("数据源：{}".format(source))
+    print("=" * 60)
+
+    _step(progress, cancel, 1, "读取数据并清洗")
+    df, meta, clutter_info = load_clean(source, real_csv=real_csv, replay_path=replay_path,
+                                        port=port, csv_path=csv_path)
     os.makedirs(CONFIG["output_dir"], exist_ok=True)
-    csv_tag = tag if tag is not None else ("" if source == "sim" else "_{}".format(source))
     clean_csv = export_clean_csv(
-        df, os.path.join(CONFIG["output_dir"], "clean_data{}.csv".format(csv_tag)))
+        df, os.path.join(CONFIG["output_dir"], "clean_data{}.csv".format(tag)))
     print("已保存清洗后数据：{}（{} 行）".format(clean_csv, len(df)))
 
-    print("\n[2/5] 全局/按帧统计 + 阈值检测 + 3σ 统计检测 ...")
+    _step(progress, cancel, 2, "全局/按帧统计 + 阈值检测 + 3σ 统计检测")
     scene = CONFIG["scene"]
     if scene == "auto":
         scene = "vehicle" if source == "sim" else "indoor"
@@ -203,11 +217,11 @@ def run_pipeline(source="sim", real_csv=None, replay_path=None, port=None,
     print("阈值剖面：{}（{}）".format(scene, "车载" if scene == "vehicle" else "室内实测"))
     gstats = global_stats(df)
     fstats = frame_stats(df)
-    df = detect_threshold_anomalies_fast(df, thresholds)
-    threshold_count = int(df["is_abnormal"].sum())
-    sigma_flags = detect_sigma_anomalies(df, mode=CONFIG["sigma_mode"], k=CONFIG["sigma_k"])
-    sigma_count = int(sigma_flags.any(axis=1).sum())
-    df = merge_sigma_results(df, sigma_flags)
+    det = detect_all(df, thresholds=thresholds, sigma_mode=CONFIG["sigma_mode"],
+                     sigma_k=CONFIG["sigma_k"])
+    df = det["df"]
+    threshold_count = det["threshold_count"]
+    sigma_count = det["sigma_count"]
     print_anomaly_report(df, threshold_count, sigma_count, CONFIG["sigma_mode"])
 
     cluster_info = None
@@ -216,7 +230,8 @@ def run_pipeline(source="sim", real_csv=None, replay_path=None, port=None,
         df = cluster_analysis.add_cluster_labels(
             df, eps=CONFIG["cluster"]["eps"],
             min_samples=CONFIG["cluster"]["min_samples"],
-            window=CONFIG["cluster"]["window"])
+            window=CONFIG["cluster"]["window"],
+            method=CONFIG["cluster"]["method"])
         cstats = cluster_analysis.cluster_stats(df)
         cluster_info = {
             "clusters": int(df.loc[df["cluster_id"] >= 0, "cluster_id"].nunique()),
@@ -229,9 +244,7 @@ def run_pipeline(source="sim", real_csv=None, replay_path=None, port=None,
             cluster_info["clusters"], cluster_info["noise"],
             cluster_info["eps"], cluster_info["min_samples"], cluster_info["window"]))
 
-    print("\n[3/5] 绘制可视化图表 ...")
-    if tag is None:
-        tag = "" if source == "sim" else "_{}".format(source)
+    _step(progress, cancel, 3, "绘制可视化图表")
     os.makedirs(CONFIG["imgs_dir"], exist_ok=True)
     img1 = plot_range_doppler(df, CONFIG["imgs_dir"], tag)
     img2 = plot_frame_anomaly_count(df, CONFIG["imgs_dir"], tag)
@@ -244,7 +257,7 @@ def run_pipeline(source="sim", real_csv=None, replay_path=None, port=None,
                                 window=CONFIG["cluster"]["window"])
         print("已保存图片：{}".format(img3))
 
-    print("\n[4/5] 生成 Excel 报表 ...")
+    _step(progress, cancel, 4, "生成 Excel 报表")
     os.makedirs(CONFIG["output_dir"], exist_ok=True)
     excel_name = CONFIG["excel_name"].replace(".xlsx", "{}.xlsx".format(tag))
     excel_path = os.path.join(CONFIG["output_dir"], excel_name)
@@ -260,16 +273,21 @@ def run_pipeline(source="sim", real_csv=None, replay_path=None, port=None,
         excel_path, " / 簇统计" if cluster_sheet is not None else "",
         4 if cluster_sheet is not None else 3))
 
-    print("\n[5/5] 全流程运行完成，输出文件清单：")
+    if cancel is not None and cancel():
+        raise PipelineCancelled("任务已取消")
+    if progress is not None:
+        progress(STEPS, STEPS, "全流程运行完成")
+    print("\n[{}/{}] 全流程运行完成，输出文件清单：".format(STEPS, STEPS))
     for path in [p for p in (img1, img2, img3, clean_csv, excel_path) if p]:
         print("  - {}".format(path))
-    return {"source": source, "scene": scene,
+    return {"source": source, "scene": scene, "tag": tag, "meta": meta,
             "imgs": [p for p in (img1, img2, img3) if p],
             "clean_csv": clean_csv,
             "excel": excel_path,
             "points": len(df),
             "abnormal": int(df["is_abnormal"].sum()),
-            "cluster_info": cluster_info}
+            "cluster_info": cluster_info,
+            "df": df}
 
 
 def main():

@@ -443,7 +443,11 @@ def _stft_path(df, feats, series, imgs_dir, tag):
                      "轨迹{}（{}帧）平均速度的 STFT 微多普勒时频图".format(best, best_n))
 
 
-def analyze(df, tag="", imgs_dir="imgs", out_dir="output"):
+def analyze(df, tag="", imgs_dir="imgs", out_dir="output", cluster=True, cancel=None):
+    if cancel is not None and cancel():
+        raise P.PipelineCancelled("任务已取消")
+    if cluster and "cluster_id" not in df.columns:
+        df = C.add_cluster_labels(df, eps=EPS, min_samples=MIN_SAMPLES, window=WINDOW)
     feats, series = _build(df)
     if len(feats):
         labels = feats.apply(classify, axis=1, result_type="expand")
@@ -452,6 +456,8 @@ def analyze(df, tag="", imgs_dir="imgs", out_dir="output"):
     else:
         feats["类别"] = pd.Series([], dtype=str)
         feats["依据"] = pd.Series([], dtype=str)
+    if cancel is not None and cancel():
+        raise P.PipelineCancelled("任务已取消")
     path = plot_spectrogram(df, imgs_dir=imgs_dir, tag=tag)
     stft_path = _stft_path(df, feats, series, imgs_dir, tag)
     os.makedirs(out_dir, exist_ok=True)
