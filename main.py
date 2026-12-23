@@ -13,6 +13,7 @@ from process_data import (
     detect_sigma_anomalies,
     merge_sigma_results,
     print_anomaly_report,
+    export_clean_csv,
 )
 from visualize import plot_range_doppler, plot_frame_anomaly_count, plot_xy_clusters
 import radar_source
@@ -188,6 +189,12 @@ def run_pipeline(source="sim", real_csv=None, replay_path=None, port=None,
             static_eps=CONFIG["clutter"]["static_eps"],
         )
 
+    os.makedirs(CONFIG["output_dir"], exist_ok=True)
+    csv_tag = tag if tag is not None else ("" if source == "sim" else "_{}".format(source))
+    clean_csv = export_clean_csv(
+        df, os.path.join(CONFIG["output_dir"], "clean_data{}.csv".format(csv_tag)))
+    print("已保存清洗后数据：{}（{} 行）".format(clean_csv, len(df)))
+
     print("\n[2/5] 全局/按帧统计 + 阈值检测 + 3σ 统计检测 ...")
     scene = CONFIG["scene"]
     if scene == "auto":
@@ -254,10 +261,11 @@ def run_pipeline(source="sim", real_csv=None, replay_path=None, port=None,
         4 if cluster_sheet is not None else 3))
 
     print("\n[5/5] 全流程运行完成，输出文件清单：")
-    for path in [p for p in (img1, img2, img3, excel_path) if p]:
+    for path in [p for p in (img1, img2, img3, clean_csv, excel_path) if p]:
         print("  - {}".format(path))
     return {"source": source, "scene": scene,
             "imgs": [p for p in (img1, img2, img3) if p],
+            "clean_csv": clean_csv,
             "excel": excel_path,
             "points": len(df),
             "abnormal": int(df["is_abnormal"].sum()),

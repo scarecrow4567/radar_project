@@ -1,3 +1,5 @@
+import os
+
 import pandas as pd
 import numpy as np
 
@@ -37,6 +39,14 @@ def clean_df(df, subset=None, verbose=True):
 def load_and_clean(csv_path=CSV_PATH, verbose=True, subset=None):
     df = pd.read_csv(csv_path)
     return clean_df(df, subset=subset, verbose=verbose)
+
+
+def export_clean_csv(df, out_path):
+    out_dir = os.path.dirname(out_path)
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
+    df.to_csv(out_path, index=False, encoding="utf-8-sig")
+    return out_path
 
 
 def filter_clutter(df, min_range=0.15, remove_static=True, static_eps=0.01, verbose=True):
